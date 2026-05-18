@@ -1,142 +1,146 @@
 # Campus One
 
-Aplicativo mobile desenvolvido em React Native com Expo para a atividade avaliativa da disciplina **Programação para Dispositivos Móveis I**.
+Aplicativo mobile em React Native com Expo para a atividade **App Scholar - Parte 2**.
 
-O projeto corresponde à **Parte 1** do enunciado, com foco em **interface mobile (UI/UX)**, navegação, formulários, experiência do usuário e uso de hooks, sem necessidade de integração com banco de dados nesta etapa.
+Agora o projeto possui:
 
-## Objetivo
+- app mobile com Expo Router
+- backend Node.js + Express
+- banco SQLite
+- APIs REST
+- autenticacao JWT com Bearer token
+- roles `aluno`, `professor` e `administrador`
+- consumo de ViaCEP
+- consumo de IBGE Localidades
 
-Construir um aplicativo de gerenciamento acadêmico para instituição de ensino superior tecnológica, contemplando:
-
-- autenticação de usuário
-- dashboard principal
-- cadastro de alunos
-- cadastro de professores
-- cadastro de disciplinas
-- consulta de boletim
-
-## Tecnologias Utilizadas
-
-- React Native
-- Expo
-- TypeScript
-- Expo Router
-- Styled Components
-- Hooks do React (`useState`, `useEffect`, `useContext`)
-
-## Estrutura do Projeto
+## Estrutura
 
 ```text
-app/
-src/
-  components/
-  context/
-  hooks/
-  screens/
-  services/
-  styles/
-  types/
+campus_one/
+  app/                 rotas do Expo Router
+  src/                 telas, componentes, contextos e services do app
+  backend/             API REST Express + SQLite
 ```
 
-## Funcionalidades Implementadas
+## Requisitos
 
-### 1. Tela de Login
+Use Node.js `20.19.4` ou superior. Com nvm:
 
-- campo de login ou email
-- campo de senha
-- validação de preenchimento
-- mensagem de erro
-- login com redirecionamento para a tela principal
-
-### 2. Dashboard
-
-- acesso aos módulos principais
-- navegação para:
-  - cadastro de alunos
-  - cadastro de professores
-  - cadastro de disciplinas
-  - consulta de boletim
-
-### 3. Cadastro de Alunos
-
-Campos implementados:
-
-- Nome
-- Matrícula
-- Curso
-- Email
-- Telefone
-- CEP
-- Endereço
-- Cidade
-- Estado
-
-### 4. Cadastro de Professores
-
-Campos implementados:
-
-- Nome
-- Titulação
-- Área de atuação
-- Tempo de docência
-- Email
-
-### 5. Cadastro de Disciplinas
-
-Campos implementados:
-
-- Nome da disciplina
-- Carga horária
-- Professor responsável
-- Curso
-- Semestre
-
-### 6. Visualização de Boletim
-
-Exibição com dados simulados contendo:
-
-- disciplina
-- nota 1
-- nota 2
-- média
-- situação
-
-## Hooks Utilizados
-
-- `useState` para formulários, estados de tela e controle de dados temporários
-- `useEffect` para inicialização e carregamento de dados simulados
-- `useContext` para autenticação e armazenamento temporário dos cadastros
-
-## Identidade Visual
-
-O layout foi refinado com base no manual institucional do **Centro Paula Souza / Fatec**, utilizando apenas:
-
-- paleta de cores inspirada na identidade visual
-- tipografia alinhada à proposta institucional
-- estilo visual mais corporativo e organizado
-
-Sem uso de logotipos ou imagens institucionais.
-
-## Execução do Projeto
-
-Recomendação de ambiente:
-
-- Node.js `20.19.6`
-
-Comandos:
-
-```powershell
-nvm use 20.19.6
-cd c:\Users\Administrador\Documents\Faculdade\dispositivo-moveis\projeto\campus-one
-C:\nvm4w\nodejs\npx.cmd expo start --clear --port 8082
+```bash
+nvm use 20.19.4
 ```
 
-## Observações
+## Instalar dependencias
 
-- Nesta etapa, os dados são simulados e armazenados temporariamente.
-- O projeto foi estruturado para facilitar evolução futura com API REST e banco de dados.
-- A navegação foi implementada com **Expo Router**, solução de rotas do ecossistema Expo.
+```bash
+cd campus_one
+npm install --legacy-peer-deps
+cd backend
+npm install
+```
 
-## Autor
+## Inicializar banco SQLite
 
-Projeto acadêmico desenvolvido para fins de avaliação da disciplina.
+```bash
+cd campus_one/backend
+cp .env.example .env
+npm run init-db
+```
+
+Usuarios de teste:
+
+```text
+admin@campus.com / 123456
+professor@campus.com / 123456
+aluno@campus.com / 123456
+```
+
+## Rodar backend
+
+```bash
+cd campus_one/backend
+npm start
+```
+
+API:
+
+```text
+http://localhost:3333/api
+```
+
+## Rodar app
+
+Em outro terminal:
+
+```bash
+cd campus_one
+npm start
+```
+
+Se estiver testando em celular fisico, mantenha celular e computador na mesma rede. O app tenta descobrir o IP do host pelo Expo. Se precisar forcar a URL da API:
+
+```bash
+EXPO_PUBLIC_API_URL=http://SEU_IP:3333/api npm start
+```
+
+## Regras de acesso
+
+### Cadastro publico
+
+A tela de cadastro fica aberta para permitir criar o primeiro acesso. O usuario escolhe a role:
+
+- aluno
+- professor
+- administrador
+
+### Administrador
+
+- gerencia alunos
+- gerencia professores
+- cria/remove disciplinas
+- vincula professor em disciplina
+- vincula aluno em disciplina
+- bloqueia/desbloqueia acesso de aluno e professor
+- consulta boletim por matricula
+
+### Professor
+
+- visualiza apenas disciplinas vinculadas
+- adiciona/altera notas das disciplinas vinculadas
+- nao apaga notas
+- se nao tiver materia vinculada, ve a mensagem:
+
+```text
+Nenhuma materia vinculada, procurar a administracao
+```
+
+### Aluno
+
+- visualiza apenas suas materias e notas
+- nao edita dados academicos
+- se nao tiver materia vinculada, ve a mensagem:
+
+```text
+Nenhuma materia vinculada, procurar a administracao
+```
+
+### Acesso bloqueado
+
+Se aluno ou professor estiver bloqueado, o app mostra:
+
+```text
+Acesso bloqueado, procurar a administracao
+```
+
+## APIs externas
+
+- ViaCEP: preenchimento automatico de endereco por CEP.
+- IBGE Localidades: carregamento de estados e cidades.
+
+## Scripts uteis
+
+```bash
+npm run typecheck
+npm run backend:init
+npm run backend:start
+```

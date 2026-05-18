@@ -4,7 +4,11 @@ import { useAuth } from '../src/hooks/useAuth';
 import { ReportCardScreen } from '../src/screens/ReportCardScreen';
 
 export default function ReportCardRoute() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return null;
+  }
 
   if (!isAuthenticated) {
     return <Redirect href="/login" />;

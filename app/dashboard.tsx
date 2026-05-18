@@ -4,8 +4,12 @@ import { useAuth } from '../src/hooks/useAuth';
 import { DashboardScreen } from '../src/screens/DashboardScreen';
 
 export default function DashboardRoute() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
+
+  if (isLoading) {
+    return null;
+  }
 
   if (!isAuthenticated) {
     return <Redirect href="/login" />;

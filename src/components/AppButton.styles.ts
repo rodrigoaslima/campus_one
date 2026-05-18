@@ -1,6 +1,7 @@
 import styled from 'styled-components/native';
 
 type VariantProps = {
+  $disabled?: boolean;
   variant: 'primary' | 'secondary' | 'ghost';
 };
 
@@ -16,6 +17,7 @@ export const ButtonRoot = styled.Pressable<VariantProps>`
     variant === 'ghost' ? theme.colors.primary : 'transparent'};
   border-radius: ${({ theme }) => theme.radius.pill}px;
   border-width: ${({ variant }) => (variant === 'ghost' ? 1 : 0)}px;
+  opacity: ${({ $disabled }) => ($disabled ? 0.55 : 1)};
   justify-content: center;
   min-height: 54px;
   padding-horizontal: ${({ theme }) => theme.spacing.lg}px;

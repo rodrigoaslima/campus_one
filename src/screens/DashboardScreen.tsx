@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { AppButton } from '../components/AppButton';
 import { MenuCard } from '../components/MenuCard';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { useAcademicData } from '../hooks/useAcademicData';
+import { api } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import {
   SummaryCard,
@@ -27,66 +27,145 @@ type Props = {
 };
 
 export function DashboardScreen({ navigate }: Props) {
-  const { logout, user } = useAuth();
-  const { professors, students, subjects } = useAcademicData();
-  const [welcomeMessage, setWelcomeMessage] = useState('');
+  const { logout, token, user } = useAuth();
+  const [summary, setSummary] = useState({
+    students: 0,
+    professors: 0,
+    subjects: 0,
+  });
 
   useEffect(() => {
-    setWelcomeMessage(
-      user
-        ? `Ola, ${user.name}. Acompanhe as informacoes academicas e acesse os modulos administrativos da plataforma.`
-        : 'Acesse os modulos academicos e administrativos da plataforma.'
-    );
-  }, [user]);
+    async function loadSummary() {
+      if (!token || !user) {
+        return;
+      }
+
+      try {
+        if (user.role === 'administrador') {
+          const [studentsResponse, professorsResponse, disciplinesResponse] = await Promise.all([
+            api.listStudents(token),
+            api.listProfessors(token),
+            api.listDisciplines(token),
+          ]);
+
+          setSummary({
+            students: studentsResponse.alunos.length,
+            professors: professorsResponse.professores.length,
+            subjects: disciplinesResponse.disciplinas.length,
+          });
+          return;
+        }
+
+        if (user.role === 'professor') {
+          const response = await api.listProfessorDisciplines(token);
+          setSummary({ students: 0, professors: 1, subjects: response.disciplinas.length });
+          return;
+        }
+
+        const response = await api.listMySubjects(token);
+        setSummary({ students: 1, professors: 0, subjects: response.disciplinas.length });
+      } catch {
+        setSummary({ students: 0, professors: 0, subjects: 0 });
+      }
+    }
+
+    loadSummary();
+  }, [token, user]);
+
+  const menu = useMemo(() => {
+    if (user?.role === 'administrador') {
+      return [
+        {
+          badge: '01',
+          description: 'Crie, acompanhe, bloqueie ou remova alunos do sistema.',
+          screen: 'StudentRegistration' as const,
+          title: 'Gerenciar Alunos',
+        },
+        {
+          badge: '02',
+          description: 'Gerencie professores e controle o acesso ao ambiente academico.',
+          screen: 'ProfessorRegistration' as const,
+          title: 'Gerenciar Professores',
+        },
+        {
+          badge: '03',
+          description: 'Crie disciplinas e vincule alunos e professores.',
+          screen: 'SubjectRegistration' as const,
+          title: 'Disciplinas e Vinculos',
+        },
+        {
+          badge: '04',
+          description: 'Consulte boletim por matricula.',
+          screen: 'ReportCard' as const,
+          title: 'Consulta de Boletim',
+        },
+      ];
+    }
+
+    if (user?.role === 'professor') {
+      return [
+        {
+          badge: '01',
+          description: 'Veja suas materias vinculadas e lance ou altere notas.',
+          screen: 'ReportCard' as const,
+          title: 'Minhas Disciplinas e Notas',
+        },
+      ];
+    }
+
+    return [
+      {
+        badge: '01',
+        description: 'Visualize suas materias e acompanhe as notas registradas.',
+        screen: 'ReportCard' as const,
+        title: 'Minhas Materias e Boletim',
+      },
+    ];
+  }, [user?.role]);
 
   return (
-    <ScreenContainer includeTopInset subtitle={welcomeMessage} title="Dashboard Academico">
+    <ScreenContainer
+      includeTopInset
+      subtitle={user ? `Ola, ${user.nome}` : 'Acesse os modulos academicos da plataforma.'}
+      title="Dashboard Academico"
+    >
       <WelcomePanel>
-        <WelcomePanelTitle>Centro de operacoes academicas</WelcomePanelTitle>
+        <WelcomePanelTitle>
+          {user?.role === 'administrador'
+            ? 'Painel administrativo'
+            : user?.role === 'professor'
+              ? 'Painel do professor'
+              : 'Painel do aluno'}
+        </WelcomePanelTitle>
         <WelcomePanelMeta>
-          Gerencie cadastros, acompanhe registros institucionais e consulte informacoes academicas em um unico ambiente.
+          Seu acesso esta limitado automaticamente pelo perfil da conta e validado pela API.
         </WelcomePanelMeta>
       </WelcomePanel>
 
       <SummaryGrid>
         <SummaryCard>
-          <SummaryValue>{students.length}</SummaryValue>
-          <SummaryLabel>Alunos</SummaryLabel>
+          <SummaryValue>{summary.students}</SummaryValue>
+          <SummaryLabel>{user?.role === 'administrador' ? 'Alunos' : 'Aluno'}</SummaryLabel>
         </SummaryCard>
         <SummaryCard>
-          <SummaryValue>{professors.length}</SummaryValue>
-          <SummaryLabel>Professores</SummaryLabel>
+          <SummaryValue>{summary.professors}</SummaryValue>
+          <SummaryLabel>{user?.role === 'administrador' ? 'Professores' : 'Professor'}</SummaryLabel>
         </SummaryCard>
         <SummaryCard>
-          <SummaryValue>{subjects.length}</SummaryValue>
-          <SummaryLabel>Disciplinas</SummaryLabel>
+          <SummaryValue>{summary.subjects}</SummaryValue>
+          <SummaryLabel>Materias</SummaryLabel>
         </SummaryCard>
       </SummaryGrid>
 
-      <MenuCard
-        badge="01"
-        description="Consulte e registre informacoes cadastrais dos alunos para acompanhamento academico."
-        onPress={() => navigate('StudentRegistration')}
-        title="Cadastro de Alunos"
-      />
-      <MenuCard
-        badge="02"
-        description="Mantenha atualizados os dados institucionais do corpo docente."
-        onPress={() => navigate('ProfessorRegistration')}
-        title="Cadastro de Professores"
-      />
-      <MenuCard
-        badge="03"
-        description="Estruture a oferta de disciplinas por curso, semestre e docencia responsavel."
-        onPress={() => navigate('SubjectRegistration')}
-        title="Cadastro de Disciplinas"
-      />
-      <MenuCard
-        badge="04"
-        description="Acompanhe notas, medias e situacao academica por disciplina."
-        onPress={() => navigate('ReportCard')}
-        title="Consulta de Boletim"
-      />
+      {menu.map((item) => (
+        <MenuCard
+          key={item.title}
+          badge={item.badge}
+          description={item.description}
+          onPress={() => navigate(item.screen)}
+          title={item.title}
+        />
+      ))}
 
       <AppButton label="Sair" onPress={logout} variant="ghost" />
     </ScreenContainer>

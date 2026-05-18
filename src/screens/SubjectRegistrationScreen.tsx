@@ -1,14 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { AppButton } from '../components/AppButton';
 import { AppTextInput } from '../components/AppTextInput';
 import { ScreenContainer } from '../components/ScreenContainer';
-import { useAcademicData } from '../hooks/useAcademicData';
-import type { SubjectRecord } from '../types/models';
-import { FormHelper, FormSection, SuccessBanner } from './FormScreen.styles';
-
-type SubjectErrors = Partial<Record<keyof SubjectRecord, string>>;
+import { api } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
+import type { Discipline, ProfessorRecord, StudentRecord, SubjectRecord } from '../types/models';
+import {
+  ActionRow,
+  DataCard,
+  DataMeta,
+  DataTitle,
+  ErrorBanner,
+  FormHelper,
+  FormSection,
+  SuccessBanner,
+} from './FormScreen.styles';
 
 const initialForm: SubjectRecord = {
   name: '',
@@ -19,95 +27,184 @@ const initialForm: SubjectRecord = {
 };
 
 export function SubjectRegistrationScreen() {
-  const { addSubject } = useAcademicData();
+  const { token, user } = useAuth();
   const [form, setForm] = useState<SubjectRecord>(initialForm);
-  const [errors, setErrors] = useState<SubjectErrors>({});
+  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
+  const [professors, setProfessors] = useState<ProfessorRecord[]>([]);
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [selectedDisciplineId, setSelectedDisciplineId] = useState('');
+  const [selectedProfessorId, setSelectedProfessorId] = useState('');
+  const [selectedStudentId, setSelectedStudentId] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
 
-  function updateField(field: keyof SubjectRecord, value: string) {
-    if (feedback) {
-      setFeedback('');
-    }
-
-    setForm((current) => ({ ...current, [field]: value }));
-  }
-
-  function validateForm() {
-    const nextErrors: SubjectErrors = {};
-
-    Object.entries(form).forEach(([field, value]) => {
-      if (!value.trim()) {
-        nextErrors[field as keyof SubjectRecord] = 'Campo obrigatorio.';
-      }
-    });
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
-  }
-
-  function handleSubmit() {
-    if (!validateForm()) {
+  async function loadData() {
+    if (!token) {
       return;
     }
 
-    addSubject(form);
-    setFeedback('Disciplina cadastrada com sucesso no estado temporario do aplicativo.');
-    setForm(initialForm);
-    setErrors({});
-    Alert.alert('Cadastro realizado', 'A disciplina foi armazenada temporariamente.');
+    try {
+      const [disciplinesResponse, professorsResponse, studentsResponse] = await Promise.all([
+        api.listDisciplines(token),
+        api.listProfessors(token),
+        api.listStudents(token),
+      ]);
+      setDisciplines(disciplinesResponse.disciplinas);
+      setProfessors(professorsResponse.professores);
+      setStudents(studentsResponse.alunos);
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : 'Nao foi possivel carregar dados.');
+    }
+  }
+
+  useEffect(() => {
+    loadData();
+  }, [token]);
+
+  function updateField(field: keyof SubjectRecord, value: string) {
+    setFeedback('');
+    setError('');
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function handleSubmit() {
+    if (!token || user?.role !== 'administrador') {
+      setError('Somente administrador pode cadastrar disciplina.');
+      return;
+    }
+
+    if (!form.name.trim() || !form.workload.trim() || !form.course.trim() || !form.semester.trim()) {
+      setError('Nome, carga horaria, curso e semestre sao obrigatorios.');
+      return;
+    }
+
+    try {
+      setIsLoading(true);
+      await api.createDiscipline(token, {
+        ...form,
+        professor_id: form.professor || null,
+      });
+      setFeedback('Disciplina cadastrada com sucesso.');
+      setForm(initialForm);
+      await loadData();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : 'Nao foi possivel cadastrar disciplina.');
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function handleAssignProfessor() {
+    if (!token || !selectedDisciplineId || !selectedProfessorId) {
+      setError('Informe disciplina e professor.');
+      return;
+    }
+
+    try {
+      await api.assignProfessor(token, Number(selectedDisciplineId), Number(selectedProfessorId));
+      setFeedback('Professor vinculado com sucesso.');
+      await loadData();
+    } catch (assignError) {
+      setError(assignError instanceof Error ? assignError.message : 'Nao foi possivel vincular professor.');
+    }
+  }
+
+  async function handleAssignStudent() {
+    if (!token || !selectedDisciplineId || !selectedStudentId) {
+      setError('Informe disciplina e aluno.');
+      return;
+    }
+
+    try {
+      await api.assignStudent(token, Number(selectedDisciplineId), Number(selectedStudentId));
+      setFeedback('Aluno vinculado com sucesso.');
+    } catch (assignError) {
+      setError(assignError instanceof Error ? assignError.message : 'Nao foi possivel vincular aluno.');
+    }
+  }
+
+  async function removeDiscipline(discipline: Discipline) {
+    if (!token) {
+      return;
+    }
+
+    Alert.alert('Remover disciplina', 'Deseja remover esta disciplina?', [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Remover',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await api.deleteDiscipline(token, discipline.id);
+            await loadData();
+          } catch (removeError) {
+            setError(removeError instanceof Error ? removeError.message : 'Nao foi possivel remover disciplina.');
+          }
+        },
+      },
+    ]);
   }
 
   return (
     <ScreenContainer
-      subtitle="Organize a estrutura curricular com informacoes essenciais para oferta e acompanhamento das disciplinas."
-      title="Cadastro de Disciplinas"
+      subtitle="Crie disciplinas e vincule professor e alunos."
+      title="Disciplinas e Vinculos"
     >
       <FormSection>
-        <FormHelper>
-          Registre as disciplinas vinculadas aos cursos, com definicao de carga horaria, semestre e professor responsavel.
-        </FormHelper>
+        <FormHelper>Use os IDs listados abaixo para vincular professor e aluno na disciplina.</FormHelper>
 
-        <AppTextInput
-          error={errors.name}
-          label="Nome da disciplina"
-          onChangeText={(value) => updateField('name', value)}
-          placeholder="Programacao para Dispositivos Moveis"
-          value={form.name}
-        />
-        <AppTextInput
-          error={errors.workload}
-          keyboardType="numeric"
-          label="Carga horaria"
-          onChangeText={(value) => updateField('workload', value)}
-          placeholder="80 horas"
-          value={form.workload}
-        />
-        <AppTextInput
-          error={errors.professor}
-          label="Professor responsavel"
-          onChangeText={(value) => updateField('professor', value)}
-          placeholder="Prof. Andre Olimpio"
-          value={form.professor}
-        />
-        <AppTextInput
-          error={errors.course}
-          label="Curso"
-          onChangeText={(value) => updateField('course', value)}
-          placeholder="Desenvolvimento de Software Multiplataforma"
-          value={form.course}
-        />
-        <AppTextInput
-          error={errors.semester}
-          label="Semestre"
-          onChangeText={(value) => updateField('semester', value)}
-          placeholder="2026.1"
-          value={form.semester}
-        />
+        <AppTextInput label="Nome da disciplina" onChangeText={(value) => updateField('name', value)} value={form.name} />
+        <AppTextInput keyboardType="numeric" label="Carga horaria" onChangeText={(value) => updateField('workload', value)} value={form.workload} />
+        <AppTextInput keyboardType="numeric" label="ID do professor responsavel" onChangeText={(value) => updateField('professor', value)} value={form.professor} />
+        <AppTextInput label="Curso" onChangeText={(value) => updateField('course', value)} value={form.course} />
+        <AppTextInput label="Semestre" onChangeText={(value) => updateField('semester', value)} value={form.semester} />
 
         {feedback ? <SuccessBanner>{feedback}</SuccessBanner> : null}
+        {error ? <ErrorBanner>{error}</ErrorBanner> : null}
 
-        <AppButton label="Salvar cadastro" onPress={handleSubmit} />
+        <AppButton disabled={isLoading} label={isLoading ? 'Salvando...' : 'Salvar disciplina'} onPress={handleSubmit} />
       </FormSection>
+
+      <FormSection>
+        <FormHelper>Vinculos administrativos.</FormHelper>
+        <AppTextInput keyboardType="numeric" label="ID da disciplina" onChangeText={setSelectedDisciplineId} value={selectedDisciplineId} />
+        <AppTextInput keyboardType="numeric" label="ID do professor" onChangeText={setSelectedProfessorId} value={selectedProfessorId} />
+        <AppButton label="Vincular professor" onPress={handleAssignProfessor} variant="secondary" />
+        <AppTextInput keyboardType="numeric" label="ID do aluno" onChangeText={setSelectedStudentId} value={selectedStudentId} />
+        <AppButton label="Vincular aluno" onPress={handleAssignStudent} variant="ghost" />
+      </FormSection>
+
+      <FormSection>
+        <FormHelper>Professores disponiveis</FormHelper>
+        {professors.map((professor) => (
+          <DataMeta key={professor.id}>
+            ID {professor.id}: {professor.nome || professor.name} - {professor.email}
+          </DataMeta>
+        ))}
+      </FormSection>
+
+      <FormSection>
+        <FormHelper>Alunos disponiveis</FormHelper>
+        {students.map((student) => (
+          <DataMeta key={student.id}>
+            ID {student.id}: {student.nome || student.name} - matricula {student.matricula || student.registration}
+          </DataMeta>
+        ))}
+      </FormSection>
+
+      {disciplines.map((discipline) => (
+        <DataCard key={discipline.id}>
+          <DataTitle>ID {discipline.id}: {discipline.nome}</DataTitle>
+          <DataMeta>
+            {discipline.curso} | {discipline.semestre} | {discipline.carga_horaria}h
+          </DataMeta>
+          <DataMeta>Professor: {discipline.professor_nome || 'Nenhum professor vinculado'}</DataMeta>
+          <ActionRow>
+            <AppButton label="Remover" onPress={() => removeDiscipline(discipline)} variant="ghost" />
+          </ActionRow>
+        </DataCard>
+      ))}
     </ScreenContainer>
   );
 }

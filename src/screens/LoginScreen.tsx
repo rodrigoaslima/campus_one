@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { Alert, useWindowDimensions } from 'react-native';
 
 import { AppButton } from '../components/AppButton';
 import { AppTextInput } from '../components/AppTextInput';
+import { ApiError } from '../services/api';
 import { ScreenContainer } from '../components/ScreenContainer';
 import { useAuth } from '../hooks/useAuth';
 import {
@@ -25,13 +26,19 @@ type LoginErrors = {
   password?: string;
 };
 
-export function LoginScreen() {
+type Props = {
+  onRegisterPress: () => void;
+};
+
+export function LoginScreen({ onRegisterPress }: Props) {
   const { login } = useAuth();
   const { width } = useWindowDimensions();
   const [credential, setCredential] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<LoginErrors>({});
   const [activeNewsIndex, setActiveNewsIndex] = useState(0);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
 
   const newsItems = [
     {
@@ -44,19 +51,19 @@ export function LoginScreen() {
     },
     {
       id: '2',
-      badge: 'Infraestrutura',
-      title: 'Laboratorios de desenvolvimento mobile receberao novo pacote de atualizacao institucional.',
+      badge: 'Academico',
+      title: 'Acompanhamento de notas agora respeita perfis de aluno, professor e administrador.',
       description:
-        'A medida amplia o suporte para projetos integradores, testes de aplicacoes e atividades praticas em sala.',
-      date: 'Novidade do campus',
+        'Cada usuario acessa apenas os recursos permitidos pela sua funcao institucional.',
+      date: 'Controle por perfil',
     },
     {
       id: '3',
-      badge: 'Academico',
-      title: 'Painel de desempenho sera utilizado para acompanhar media, situacao e evolucao das turmas.',
+      badge: 'Secretaria',
+      title: 'Cadastros iniciais podem ser criados diretamente pelo aplicativo.',
       description:
-        'A proposta reforca transparencia academica e facilita o acompanhamento dos registros pelos estudantes e docentes.',
-      date: 'Destaque da semana',
+        'O primeiro acesso esta liberado para registro de aluno, professor ou administrador.',
+      date: 'Cadastro aberto',
     },
   ];
 
@@ -65,14 +72,15 @@ export function LoginScreen() {
   useEffect(() => {
     if (credential.trim() && password.trim()) {
       setErrors({});
+      setFormError('');
     }
   }, [credential, password]);
 
-  function handleLogin() {
+  async function handleLogin() {
     const nextErrors: LoginErrors = {};
 
     if (!credential.trim()) {
-      nextErrors.credential = 'Informe seu login ou email.';
+      nextErrors.credential = 'Informe seu email.';
     }
 
     if (!password.trim()) {
@@ -84,16 +92,30 @@ export function LoginScreen() {
       return;
     }
 
-    login({
-      credential: credential.trim(),
-      password: password.trim(),
-    });
+    try {
+      setIsSubmitting(true);
+      setFormError('');
+      await login({
+        credential: credential.trim(),
+        password: password.trim(),
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Nao foi possivel entrar.';
+
+      if (error instanceof ApiError && error.code === 'ACCESS_BLOCKED') {
+        Alert.alert('Acesso bloqueado', 'Acesso bloqueado, procurar a administracao');
+      }
+
+      setFormError(message);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <ScreenContainer
       includeTopInset
-      subtitle="Acesse o ambiente academico com uma interface mais limpa, segura e preparada para crescimento."
+      subtitle="Acesse o ambiente academico com autenticacao, permissoes e boletim conectado ao backend."
       title="Campus One"
     >
       <NewsScroll
@@ -126,16 +148,17 @@ export function LoginScreen() {
       <FormCard>
         <FormTitle>Autenticacao</FormTitle>
         <FormSubtitle>
-          Entre com suas credenciais para acessar os modulos academicos, acompanhar informacoes institucionais e consultar registros escolares.
+          Entre com suas credenciais para acessar os modulos academicos conforme seu perfil.
         </FormSubtitle>
 
         <AppTextInput
           autoCapitalize="none"
           autoCorrect={false}
           error={errors.credential}
-          label="Login ou Email"
+          keyboardType="email-address"
+          label="Email"
           onChangeText={setCredential}
-          placeholder="aluno@faculdade.com"
+          placeholder="aluno@campus.com"
           value={credential}
         />
 
@@ -152,7 +175,19 @@ export function LoginScreen() {
           <ErrorBanner>Preencha os campos obrigatorios antes de continuar.</ErrorBanner>
         )}
 
-        <AppButton label="Entrar" onPress={handleLogin} />
+        {formError ? <ErrorBanner>{formError}</ErrorBanner> : null}
+
+        <AppButton
+          disabled={isSubmitting}
+          label={isSubmitting ? 'Entrando...' : 'Entrar'}
+          onPress={handleLogin}
+        />
+        <AppButton
+          disabled={isSubmitting}
+          label="Criar cadastro"
+          onPress={onRegisterPress}
+          variant="ghost"
+        />
       </FormCard>
     </ScreenContainer>
   );

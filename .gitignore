@@ -32,6 +32,9 @@ yarn-error.*
 
 # local env files
 .env*.local
+.env
+backend/data/*.sqlite
+backend/data/*.sqlite-*
 
 # typescript
 *.tsbuildinfo
